@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>Supercar Maths!</title>
+  <title>William's Number Cars</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
@@ -63,25 +63,25 @@
   // ── CONFIG ────────────────────────────────────────────────
   const CARS = [
     {
-      id: 'rosso', name: 'Rosso',
+      id: 'rosso', name: 'Red',
       bodyColor: '#ff3333', darkColor: '#880000', glassColor: '#0a1e36',
       accentColor: '#cc0000', lightColor: '#ffddcc', hubColor: '#cccccc',
       wheelColor: '#1a1a1a',
     },
     {
-      id: 'azzurro', name: 'Azzurro',
+      id: 'azzurro', name: 'Blue',
       bodyColor: '#44aaff', darkColor: '#002288', glassColor: '#0a1a3a',
       accentColor: '#0033bb', lightColor: '#aaddff', hubColor: '#4499ff',
       wheelColor: '#0d0d0d',
     },
     {
-      id: 'oro', name: 'Oro',
+      id: 'oro', name: 'Gold',
       bodyColor: '#ffe033', darkColor: '#996600', glassColor: '#0a1e30',
       accentColor: '#ccaa00', lightColor: '#ffeeaa', hubColor: '#ffcc00',
       wheelColor: '#111111',
     },
     {
-      id: 'viola', name: 'Viola',
+      id: 'viola', name: 'Purple',
       bodyColor: '#cc55ff', darkColor: '#550088', glassColor: '#1a0a2e',
       accentColor: '#9900cc', lightColor: '#cc99ff', hubColor: '#bb55ff',
       wheelColor: '#0d0d0d',
@@ -105,16 +105,22 @@
   const PLAYER_HIT_STEP   = 35;
   const AI_BONUS_STEP     = 15;
 
-  const FIRST_Q_DELAY     = 3000;
-  const Q_INTERVAL        = 5000;
+  const FIRST_Q_DELAY     = 2100;
+  const Q_INTERVAL        = 3000;
 
   const ROAD_COLOR        = '#6b6b6b';
-  const SKY_TOP           = '#0d1f4a';
-  const SKY_BOT           = '#1a3a72';
+  const SKY_TOP           = '#5b9bd5';
+  const SKY_BOT           = '#a8d4f5';
   const HUD_GRAD_STOPS    = ['#ffe066', '#ff9f43', '#ff6b6b'];
   const PANEL_BORDER      = '#ffd60a';
   const BTN_COLOR         = '#e63946';
   const BTN_SHADOW        = '#9b1a24';
+  const PLAYER_NAME = 'William';
+  const PREFERRED_VOICES = [
+    'Google UK English Female', 'Google US English',
+    'Microsoft Libby Online (Natural)', 'Microsoft Aria Online (Natural)',
+    'Samantha', 'Daniel', 'Karen', 'Moira',
+  ];
   // ── STATE ─────────────────────────────────────────────────
   const state = {
     screen: 'CAR_SELECT',
@@ -134,6 +140,14 @@
     // Smoothed visual positions for animation — lerp toward actual dist values each frame
     ai1VisualDist: 0,
     ai2VisualDist: 0,
+    playerVisualDist: 0,
+    playerSurgeOffset: 0,
+    racePhase: null,
+    racePhaseUntil: 0,
+    pendingGain: null,
+    jiggleStart: 0,
+    jiggleBaseDist: { ai1: 0, ai2: 0 },
+    resultDisplay: null,
     surgeUntil: 0,          // performance.now() timestamp: road scrolls faster until this time
     showIosArrow: false,
     iosArrowTimer: null,
@@ -439,7 +453,7 @@ function makeComparison(min, max) {
   const correctIdx = buttons.indexOf(answer);
   return {
     type: 'comparison',
-    display: `${a}  VS  ${b}`,
+    display: `${a}  or  ${b}`,
     speech: `Which is bigger, ${numWord(a)} or ${numWord(b)}?`,
     answer, buttons, correctIdx,
   };
@@ -595,10 +609,10 @@ function speak(text, onStart) {
   if (!text) return;
   speechSynthesis.cancel();
   const utt = new SpeechSynthesisUtterance(text);
-  const eng = state.voices.find(v => v.lang.startsWith('en'));
-  if (eng) utt.voice = eng;
-  utt.rate  = 0.9;
-  utt.pitch = 1.1;
+  const preferred = PREFERRED_VOICES.map(n => state.voices.find(v => v.name === n)).find(Boolean);
+  if (preferred) utt.voice = preferred;
+  utt.rate  = 1.05;
+  utt.pitch = 1.25;
   if (onStart) utt.onstart = onStart;
   speechSynthesis.speak(utt);
   return utt;
@@ -668,17 +682,48 @@ function playChime() {
 }
 
 function playBeep() {
-  const ctx = getAudioCtx();
-  const now = ctx.currentTime;
-  const osc  = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.connect(gain); gain.connect(ctx.destination);
-  osc.type = 'sine';
-  osc.frequency.value = 220;
-  gain.gain.setValueAtTime(0.2, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-  osc.start(now);
-  osc.stop(now + 0.4);
+  const actx = getAudioCtx();
+  const now  = actx.currentTime;
+  [[370, 0], [277, 0.22]].forEach(([freq, delay]) => {
+    const osc  = actx.createOscillator();
+    const gain = actx.createGain();
+    osc.connect(gain); gain.connect(actx.destination);
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0, now + delay);
+    gain.gain.linearRampToValueAtTime(0.22, now + delay + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.30);
+    osc.start(now + delay); osc.stop(now + delay + 0.32);
+  });
+}
+
+function playSurgeFanfare() {
+  const actx = getAudioCtx();
+  const now  = actx.currentTime;
+  [392, 494, 587, 784].forEach((freq, i) => {
+    const osc  = actx.createOscillator();
+    const gain = actx.createGain();
+    osc.connect(gain); gain.connect(actx.destination);
+    osc.type = 'sine'; osc.frequency.value = freq;
+    const t = now + i * 0.13;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.26, t + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    osc.start(t); osc.stop(t + 0.44);
+  });
+  const bufLen = Math.floor(actx.sampleRate * 1.1);
+  const buf = actx.createBuffer(1, bufLen, actx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < bufLen; i++) data[i] = Math.random() * 2 - 1;
+  const noise = actx.createBufferSource(); noise.buffer = buf;
+  const bp = actx.createBiquadFilter();
+  bp.type = 'bandpass'; bp.frequency.setValueAtTime(500, now);
+  bp.frequency.linearRampToValueAtTime(1500, now + 0.9); bp.Q.value = 1.0;
+  const ng = actx.createGain();
+  ng.gain.setValueAtTime(0, now); ng.gain.linearRampToValueAtTime(0.13, now + 0.08);
+  ng.gain.setValueAtTime(0.13, now + 0.55); ng.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+  noise.connect(bp); bp.connect(ng); ng.connect(actx.destination);
+  noise.start(now); noise.stop(now + 1.12);
 }
 // ── RENDER_CAR_SELECT ─────────────────────────────────────
 function drawCarSelectScreen() {
@@ -694,7 +739,7 @@ function drawCarSelectScreen() {
   ctx.fillStyle = '#1a1a1a';
   ctx.font = `bold ${H * 0.07}px sans-serif`;
   ctx.textAlign = 'center';
-  ctx.fillText('\uD83C\uDFC1 PICK YOUR CAR', W / 2, H * 0.12);
+  ctx.fillText('\uD83C\uDFC1 PICK YOUR CAR', W / 2, H * 0.1);
 
   drawCarCards(W, H);
   drawLevelSelector(W, H);
@@ -852,6 +897,20 @@ function drawRaceScreen(dt) {
 
   drawLaneMarkings(W, H, roadY, roadH);
   drawRacingCars(W, H);
+
+  if (state.resultDisplay && performance.now() < state.resultDisplay.until) {
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = state.resultDisplay.correct ? '#22c55e' : '#ef4444';
+    ctx.fillRect(0, H * 0.35, W, H * 0.12);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `bold ${H * 0.07}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(state.resultDisplay.correct ? '✓ Correct!' : '✗ Try again!', W / 2, H * 0.43);
+    ctx.restore();
+  }
+
   drawHud(W, H);
 }
 
@@ -888,9 +947,10 @@ function drawRacingCars(W, H) {
 
   const playerX = W * 0.40;
   const D_SCALE = 3;
-
-  const ai1X = playerX + (state.ai1VisualDist - state.playerDist) * D_SCALE;
-  const ai2X = playerX + (state.ai2VisualDist - state.playerDist) * D_SCALE;
+  const cam  = state.playerVisualDist;
+  const plX  = playerX + state.playerSurgeOffset;
+  const ai1X = playerX + (state.ai1VisualDist - cam) * D_SCALE;
+  const ai2X = playerX + (state.ai2VisualDist - cam) * D_SCALE;
 
   const aiCars = getAiCars();
 
@@ -906,13 +966,13 @@ function drawRacingCars(W, H) {
   // facing='left' mirrors the paths so cars face right (forward direction)
   drawCarCentred(ctx, aiCars[0].id, ai1X, ai1Y, ai1W, 'left');
   drawCarCentred(ctx, aiCars[1].id, ai2X, ai2Y, ai2W, 'left');
-  drawCarCentred(ctx, getPlayerCar().id, playerX, plY, plW, 'left');
+  drawCarCentred(ctx, getPlayerCar().id, plX, plY, plW, 'left');
 
   // "YOU" label under player car
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.font      = `bold ${H * 0.03}px sans-serif`;
   ctx.textAlign = 'center';
-  ctx.fillText('YOU', playerX, plY + plW * (34 / 90) / 2 + H * 0.03);
+  ctx.fillText('YOU', plX, plY + plW * (34 / 90) / 2 + H * 0.03);
 }
 
 function drawHud(W, H) {
@@ -930,7 +990,7 @@ function drawHud(W, H) {
   ctx.fillStyle = '#1a1a1a';
   ctx.font      = `bold ${hudH * 0.5}px sans-serif`;
   ctx.textAlign = 'left';
-  ctx.fillText(`Q ${state.qIndex + 1} of ${TOTAL_QUESTIONS}`, W * 0.02, cy + hudH * 0.18);
+  ctx.fillText(`Question ${state.qIndex + 1} of ${TOTAL_QUESTIONS}`, W * 0.02, cy + hudH * 0.18);
 
   // Answer dots (centre)
   const dotR    = hudH * 0.18;
@@ -1067,31 +1127,57 @@ function submitAnswer(btnIdx) {
   // Flash feedback (500ms)
   state.flash = { correct, btnIdx, until: performance.now() + 500 };
 
-  if (correct) {
-    playChime();
-    state.playerDist += PLAYER_HIT_STEP;   // player surges (+35)
-    state.surgeUntil = performance.now() + 1400; // road speed burst for 1.4s
-  } else {
-    playBeep();
-    state.ai1Dist += AI_BONUS_STEP;        // bonus on wrong (+15 each)
-    state.ai2Dist += AI_BONUS_STEP;
-  }
+  const playerGain = correct ? PLAYER_HIT_STEP : 0;
+  const aiGain     = AI_BASE_STEP + (correct ? 0 : AI_BONUS_STEP);
 
-  // Always advance AI base step every question (+10 each, regardless of answer)
-  state.ai1Dist += AI_BASE_STEP;
-  state.ai2Dist += AI_BASE_STEP;
-  // Net: correct → each AI +10; wrong → each AI +15+10 = +25
+  const correctPhrases = [
+    `Amazing ${PLAYER_NAME}!`,
+    `Well done ${PLAYER_NAME}!`,
+    `Brilliant!`,
+    `That's right!`,
+    `Great job ${PLAYER_NAME}!`,
+  ];
+  const wrongPhrases = [
+    `Oh that's not it! Keep going ${PLAYER_NAME}!`,
+    `Oh not quite! You can do it ${PLAYER_NAME}!`,
+    `Oh that's not the one! Better luck next time ${PLAYER_NAME}!`,
+    `Oh not this time! Don't worry ${PLAYER_NAME}, keep trying!`,
+  ];
+
+  if (correct) { playChime(); speak(correctPhrases[Math.floor(Math.random() * correctPhrases.length)]); }
+  else         { playBeep();  speak(wrongPhrases[Math.floor(Math.random() * wrongPhrases.length)]); }
 
   setTimeout(() => {
     state.flash = null;
     state.qIndex++;
+
     if (state.qIndex >= TOTAL_QUESTIONS) {
+      state.pendingGain = { player: playerGain, ai: aiGain };
+      applyPendingGain();
       endRace();
-    } else {
-      state.screen  = 'RACING';
-      state.nextQAt = state.activeMs + Q_INTERVAL;
+      return;
     }
+
+    state.ai1VisualDist     = state.ai1Dist;
+    state.ai2VisualDist     = state.ai2Dist;
+    state.playerSurgeOffset = 0;
+    state.pendingGain       = { player: playerGain, ai: aiGain };
+
+    state.resultDisplay  = { correct, until: performance.now() + 1500 };
+
+    state.racePhase      = 'hold';
+    state.racePhaseUntil = performance.now() + 1000;
+    state.screen         = 'RACING';
   }, 500);
+}
+
+function applyPendingGain() {
+  if (!state.pendingGain) return;
+  state.playerDist += state.pendingGain.player;
+  state.ai1Dist    += state.pendingGain.ai;
+  state.ai2Dist    += state.pendingGain.ai;
+  state.pendingGain = null;
+  state.racePhase   = null;
 }
 
 function endRace() {
@@ -1116,12 +1202,13 @@ function drawFinishScreen() {
   // Trophy / flag
   ctx.font      = `${H * 0.15}px sans-serif`;
   ctx.textAlign = 'center';
-  ctx.fillText(won ? '\uD83C\uDFC6' : '\uD83C\uDFC1', W / 2, H * 0.22);
+  ctx.fillText(won ? '\uD83C\uDFC1' : '\uD83C\uDFC1', W / 2, H * 0.22);
 
   // Result text
   ctx.fillStyle = won ? '#7a0000' : '#1a1a1a';
   ctx.font      = `900 ${H * 0.1}px sans-serif`;
-  ctx.fillText(won ? 'YOU WIN!' : 'SO CLOSE!', W / 2, H * 0.38);
+  ctx.textAlign = 'center';
+  ctx.fillText(won ? `${PLAYER_NAME} wins!` : 'SO CLOSE!', W / 2, H * 0.38);
 
   // Player's car
   drawCarCentred(ctx, getPlayerCar().id, W / 2, H * 0.52, W * 0.22);
@@ -1250,12 +1337,18 @@ function startRace() {
   state.lastTs      = null;
   state.nextQAt     = FIRST_Q_DELAY;
   state.roadOffset  = 0;
-  state.flash          = null;
-  state.ai1VisualDist  = 0;
-  state.ai2VisualDist  = 0;
-  state.surgeUntil     = 0;
-  state.firstQuestion  = true;
-  state.screen         = 'RACING';
+  state.flash             = null;
+  state.ai1VisualDist     = 0;
+  state.ai2VisualDist     = 0;
+  state.playerVisualDist  = 0;
+  state.playerSurgeOffset = 0;
+  state.surgeUntil        = 0;
+  state.racePhase         = null;
+  state.racePhaseUntil    = 0;
+  state.pendingGain       = null;
+  state.resultDisplay     = null;
+  state.firstQuestion     = true;
+  state.screen            = 'RACING';
 }
 // ── LOOP ──────────────────────────────────────────────────
 function gameLoop(timestamp) {
@@ -1274,17 +1367,95 @@ function gameLoop(timestamp) {
 
     // Road scroll: faster base speed; burst on correct answer
     const surging = performance.now() < state.surgeUntil;
-    state.roadOffset = (state.roadOffset + dt * (surging ? 4 : 1.5)) % 60;
+    state.roadOffset = (state.roadOffset + dt * (surging ? 1.8 : 0.45)) % 60;
 
-    // Smoothly animate AI car visual positions toward actual distances
-    // alpha ≈ how far to move per frame; at 60fps a 0.08 alpha gives ~80% of the way in ~20 frames
-    const alpha = Math.min(1, dt * 0.006);
-    state.ai1VisualDist += (state.ai1Dist - state.ai1VisualDist) * alpha;
-    state.ai2VisualDist += (state.ai2Dist - state.ai2VisualDist) * alpha;
+    // ── Post-answer animation phase machine ────────────────
+    // Correct:  hold → jiggle → settle → surge → null (free racing)
+    // Wrong:    hold → jiggle → settle → null (free racing)
+    //
+    // Key design: during 'surge', ALL visual dists are frozen at their pre-gain
+    // values so AI stay exactly where they settled. Only playerSurgeOffset moves
+    // (player sweeps left→right). After surge ends, normal lerps resume and AI
+    // drift gently to their new relative positions over the next few seconds.
+    const now = performance.now();
+    if (state.racePhase === 'hold') {
+      state.playerVisualDist += (state.playerDist - state.playerVisualDist) * Math.min(1, dt * 0.010);
+      if (now >= state.racePhaseUntil) {
+        state.racePhase      = 'jiggle';
+        state.jiggleStart    = now;
+        state.racePhaseUntil = now + 1000;
+        state.jiggleBaseDist = { ai1: state.ai1Dist, ai2: state.ai2Dist };
+      }
+
+    } else if (state.racePhase === 'jiggle') {
+      // All three cars oscillate left and right — neck-and-neck suspense
+      state.playerVisualDist += (state.playerDist - state.playerVisualDist) * Math.min(1, dt * 0.010);
+      if (now >= state.racePhaseUntil) {
+        state.racePhase      = 'settle';
+        state.racePhaseUntil = now + 800;
+        state.playerSurgeOffset = 0;
+      } else {
+        const t = (now - state.jiggleStart) / 1000;
+        state.ai1VisualDist = state.jiggleBaseDist.ai1 + Math.sin(t * Math.PI * 2 * 0.75) * 14;
+        state.ai2VisualDist = state.jiggleBaseDist.ai2 + Math.sin(t * Math.PI * 2 * 0.75 + Math.PI * 0.7) * 14;
+        // Player car also jiggles
+        state.playerSurgeOffset = Math.sin(t * Math.PI * 2 * 0.75 + Math.PI * 0.35) * 42;
+      }
+
+    } else if (state.racePhase === 'settle') {
+      // All three cars lerp smoothly back to their original pre-question positions
+      const alpha = Math.min(1, dt * 0.007);
+      state.playerVisualDist  += (state.playerDist - state.playerVisualDist) * alpha;
+      state.ai1VisualDist     += (state.ai1Dist    - state.ai1VisualDist)    * alpha;
+      state.ai2VisualDist     += (state.ai2Dist    - state.ai2VisualDist)    * alpha;
+      state.playerSurgeOffset += (0 - state.playerSurgeOffset) * Math.min(1, dt * 0.009);
+      if (now >= state.racePhaseUntil) {
+        const pg = state.pendingGain.player;
+        const ag = state.pendingGain.ai;
+        state.playerDist += pg;
+        state.ai1Dist    += ag;
+        state.ai2Dist    += ag;
+        state.pendingGain = null;
+        if (pg > 0) {
+          // Correct: freeze AI, player surges forward (right) from position zero
+          state.surgeUntil        = now + 1400;
+          state.playerSurgeOffset = 0;
+          state.racePhase         = 'surge';
+          state.racePhaseUntil    = now + 2000;
+          playSurgeFanfare();
+        } else {
+          // Wrong: next question almost immediately after animation
+          state.racePhase = null;
+          state.nextQAt   = state.activeMs + 300;
+        }
+      }
+
+    } else if (state.racePhase === 'surge') {
+      // Visual dists intentionally NOT updated here — AI stay exactly where they settled.
+      // Player surges forward: offset grows from 0 toward positive (rightward = ahead).
+      const surgeTarget = canvas.width * 0.20;
+      state.playerSurgeOffset += (surgeTarget - state.playerSurgeOffset) * Math.min(1, dt * 0.0035);
+      if (now >= state.racePhaseUntil) {
+        // Next question almost immediately after the surge ends
+        state.racePhase = null;
+        state.nextQAt   = state.activeMs + 300;
+      }
+
+    } else {
+      // Free racing — all visual dists lerp toward actual (camera follows player)
+      const alpha = Math.min(1, dt * 0.010);
+      state.playerVisualDist += (state.playerDist - state.playerVisualDist) * alpha;
+      state.ai1VisualDist    += (state.ai1Dist    - state.ai1VisualDist)    * alpha;
+      state.ai2VisualDist    += (state.ai2Dist    - state.ai2VisualDist)    * alpha;
+      if (state.playerSurgeOffset !== 0) {
+        state.playerSurgeOffset += (0 - state.playerSurgeOffset) * Math.min(1, dt * 0.004);
+        if (Math.abs(state.playerSurgeOffset) < 0.5) state.playerSurgeOffset = 0;
+      }
+    }
 
     drawRaceScreen(dt);
 
-    if (state.activeMs >= state.nextQAt && state.qIndex < TOTAL_QUESTIONS) {
+    if (!state.racePhase && state.activeMs >= state.nextQAt && state.qIndex < TOTAL_QUESTIONS) {
       triggerQuestion();
     }
 
