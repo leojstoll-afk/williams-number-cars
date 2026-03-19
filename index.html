@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Supercar Maths!</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: sans-serif;
+    }
+    canvas {
+      display: block;
+      /* sized by JS to fill viewport while keeping 16:9 */
+    }
+    #iosArrow {
+      display: none;
+      position: fixed;
+      /* Position is set dynamically by JS to align with the canvas speaker icon.
+         See speakQuestion() — arrow is repositioned before being shown. */
+      font-size: 3rem;
+      animation: bounce 0.6s infinite alternate;
+      pointer-events: none;
+      z-index: 10;
+    }
+    @keyframes bounce {
+      from { transform: translateX(-50%) translateY(0); }
+      to   { transform: translateX(-50%) translateY(-16px); }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="iosArrow">👆</div>
+  <script>
+  // ── POLYFILLS ─────────────────────────────────────────────
+  if (!CanvasRenderingContext2D.prototype.roundRect) {
+    CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
+      const radius = typeof r === 'number' ? r : (Array.isArray(r) ? r[0] : 0);
+      this.beginPath();
+      this.moveTo(x + radius, y);
+      this.lineTo(x + w - radius, y);
+      this.quadraticCurveTo(x + w, y, x + w, y + radius);
+      this.lineTo(x + w, y + h - radius);
+      this.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+      this.lineTo(x + radius, y + h);
+      this.quadraticCurveTo(x, y + h, x, y + h - radius);
+      this.lineTo(x, y + radius);
+      this.quadraticCurveTo(x, y, x + radius, y);
+      this.closePath();
+    };
+  }
+  // Canvas and context declared here so they are available to all sections below,
+  // including the INPUT section which attaches event listeners at parse time.
+  const canvas = document.getElementById('c');
+  const ctx    = canvas.getContext('2d');
+  // ── CONFIG ────────────────────────────────────────────────
+  const CARS = [
+    {
+      id: 'rosso', name: 'Rosso',
+      bodyColor: '#ff3333', darkColor: '#880000', glassColor: '#0a1e36',
+      accentColor: '#cc0000', lightColor: '#ffddcc', hubColor: '#cccccc',
+      wheelColor: '#1a1a1a',
+    },
+    {
+      id: 'azzurro', name: 'Azzurro',
+      bodyColor: '#44aaff', darkColor: '#002288', glassColor: '#0a1a3a',
+      accentColor: '#0033bb', lightColor: '#aaddff', hubColor: '#4499ff',
+      wheelColor: '#0d0d0d',
+    },
+    {
+      id: 'oro', name: 'Oro',
+      bodyColor: '#ffe033', darkColor: '#996600', glassColor: '#0a1e30',
+      accentColor: '#ccaa00', lightColor: '#ffeeaa', hubColor: '#ffcc00',
+      wheelColor: '#111111',
+    },
+    {
+      id: 'viola', name: 'Viola',
+      bodyColor: '#cc55ff', darkColor: '#550088', glassColor: '#1a0a2e',
+      accentColor: '#9900cc', lightColor: '#cc99ff', hubColor: '#bb55ff',
+      wheelColor: '#0d0d0d',
+    },
+  ];
+
+  // AI cars are the two non-selected cars (by index in CARS array)
+  const AI_PAIRS = { 0:[1,2], 1:[0,3], 2:[0,3], 3:[1,2] };
+
+  const LEVELS = {
+    1: { tier1: { min:1, max:5  }, tier2: { min:1, max:5  } },
+    2: { tier1: { min:1, max:5  }, tier2: { min:1, max:10 } },
+    3: { tier1: { min:1, max:10 }, tier2: { min:1, max:20 } },
+  };
+
+  const TOTAL_QUESTIONS   = 7;
+  const TIER1_COUNT       = 3;
+  const TIER2_COUNT       = 4;
+
+  const AI_BASE_STEP      = 10;
+  const PLAYER_HIT_STEP   = 35;
+  const AI_BONUS_STEP     = 15;
+
+  const FIRST_Q_DELAY     = 3000;
+  const Q_INTERVAL        = 5000;
+
+  const ROAD_COLOR        = '#6b6b6b';
+  const SKY_TOP           = '#0d1f4a';
+  const SKY_BOT           = '#1a3a72';
+  const HUD_GRAD_STOPS    = ['#ffe066', '#ff9f43', '#ff6b6b'];
+  const PANEL_BORDER      = '#ffd60a';
+  const BTN_COLOR         = '#e63946';
+  const BTN_SHADOW        = '#9b1a24';
+  // ── STATE ─────────────────────────────────────────────────
+  const state = {
+    screen: 'CAR_SELECT',
+    selectedCarIdx: null,
+    selectedLevel: null,
+    questions: [],
+    qIndex: 0,
+    answers: [],
+    playerDist: 0,
+    ai1Dist:    0,
+    ai2Dist:    0,
+    activeMs:   0,
+    lastTs:     null,
+    nextQAt:    FIRST_Q_DELAY,
+    roadOffset: 0,
+    flash: null,            // null | { correct:bool, btnIdx:int, until:number } — until is performance.now() ms
+    // Smoothed visual positions for animation — lerp toward actual dist values each frame
+    ai1VisualDist: 0,
+    ai2VisualDist: 0,
+    surgeUntil: 0,          // performance.now() timestamp: road scrolls faster until this time
+    showIosArrow: false,
+    iosArrowTimer: null,
+    firstQuestion: true,
+    voices: [],
+    audioCtx: null,
+  };
+
+  // ── State helpers ──────────────────────────────────────────
+  function getPlayerCar() { return CARS[state.selectedCarIdx]; }
+  function getAiCars()    { return AI_PAIRS[state.selectedCarIdx].map(i => CARS[i]); }
+  function getRacePosition() {
+    const p = state.playerDist;
+    const a1 = state.ai1Dist;
+    const a2 = state.ai2Dist;
+    let pos = 1;
+    if (a1 > p) pos++;
+    if (a2 > p) pos++;
+    return pos;
+  }
+  function getScore() {
+    return state.answers.filter(Boolean).length;
+  }
+  function playerWon() {
+    return state.playerDist >= state.ai1Dist && state.playerDist >= state.ai2Dist;
+  }
+  // ── CAR_PATHS ─────────────────────────────────────────────
+  // All paths defined in a 90×34 coordinate space (except Oro — see note).
+  // Wheel positions are defined separately as {cx,cy,ro,ri,rh} objects.
+
+  const CAR_PATHS = {
+    rosso: {
+      // McLaren Artura: teardrop cockpit, narrow waist, flying buttress intake
+      body:    'M4,25 Q5,19 8,16 Q11,12 17,10 Q24,8 32,8 Q40,8 46,9 Q52,10 58,10 Q65,9 72,11 Q80,14 85,19 Q88,22 88,25 Z',
+      cockpit: 'M28,9 Q36,3 50,3 Q60,4 65,9 L59,10 Q54,6 46,6 Q37,6 31,10 Z',
+      glass:   'M30,9 Q38,4 50,4 Q59,5 63,9 L57,10 Q52,7 44,7 Q36,7 32,10 Z',
+      intake:  'M62,10 Q68,9 72,11 L70,16 Q66,15 62,14 Z',
+      intakeGlass: 'M63,11 Q67,10 70,12 L68,15 Q65,14 63,13 Z',
+      light:   'M5,20 L10,16 L12,18 L7,22 Z',
+      splitter:'M4,25 L2,26 L4,27 L8,26 Z',
+      wheels:  [{cx:19,cy:26,ro:6,ri:4,rh:1.8},{cx:73,cy:26,ro:6.5,ri:4.5,rh:2}],
+      wings: [
+        {x:80,y:13,w:9,h:2,rx:0.5},
+        {x:87,y:13,w:1.5,h:5,rx:0},
+      ],
+    },
+
+    azzurro: {
+      // Rimac Nevera: ultra-wide haunches, massive side scoops, full-width LED strips
+      body:    'M4,25 Q4,19 8,14 Q13,10 21,8 Q31,7 42,7 Q53,7 60,8 Q68,8 76,11 Q84,14 88,19 Q90,22 90,25 Z',
+      haunch:  'M74,10 Q83,9 88,13 Q91,16 90,20 L88,19 Q88,16 84,13 Q78,10 74,11 Z',
+      cockpit: 'M30,7 Q42,2 56,2 Q67,3 70,8 L63,8 Q60,5 52,5 Q41,5 34,9 Z',
+      glass:   'M32,8 Q43,3 56,3 Q66,4 68,8 L61,8 Q58,6 50,6 Q40,6 34,9 Z',
+      intake1: 'M56,14 Q63,12 68,13 L66,19 Q61,19 56,18 Z',
+      intake1Inner: 'M57,15 Q63,13 67,14 L65,18 Q60,18 57,17 Z',
+      intake2: 'M20,17 Q24,15 28,15 L27,20 Q23,20 20,19 Z',
+      intake2Inner: 'M21,17 Q24,16 27,16 L26,19 Q23,19 21,18 Z',
+      diffuser:'M82,23 L90,21 L90,25 L82,25 Z',
+      wheels:  [{cx:20,cy:26,ro:7,ri:5,rh:2.2},{cx:76,cy:26,ro:7.5,ri:5.5,rh:2.5}],
+      wings: [],
+    },
+
+    oro: {
+      // Ferrari 812 Competizione: very long bonnet, flying buttresses, round headlights
+      // NOTE: Oro paths use a wider 110×34 viewbox (long bonnet + rear wing exceed 90 units).
+      // drawCarCentred checks carId === 'oro' and divides by 110 instead of 90.
+      body:    'M3,24 Q4,18 8,13 Q13,9 20,8 Q30,7 46,7 Q56,7 63,8 Q70,9 78,11 Q88,14 93,19 Q96,22 96,24 Z',
+      bonnet:  'M3,24 Q4,17 8,13 Q11,10 16,9 L17,11 Q13,12 10,15 Q7,18 6,24 Z',
+      bonnDome:'M18,8 Q32,7 46,7 L45,9 Q32,9 18,10 Z',
+      cockpit: 'M55,8 Q64,3 74,3 Q82,4 85,8 L80,9 Q77,6 70,6 Q62,6 58,10 Z',
+      glass:   'M57,9 Q65,4 74,4 Q81,5 83,9 L78,10 Q75,7 68,7 Q61,7 59,10 Z',
+      buttress1:'M79,9 Q85,10 88,13 L86,14 Q83,11 79,10 Z',
+      buttress2:'M81,8 Q87,9 90,12 L88,13 Q85,10 81,9 Z',
+      fastback: 'M85,10 Q92,12 98,18 L96,19 Q90,14 85,12 Z',
+      vent:    'M44,17 Q50,15 57,15 L55,20 Q49,20 44,19 Z',
+      ventInner:'M45,17 Q50,16 56,16 L54,19 Q49,19 45,18 Z',
+      splitter:'M3,24 L1,25 L3,26 L7,25 Z',
+      headlight:{cx:7,cy:15,ro:2.5,ri:1.4},
+      wheels:  [{cx:20,cy:25,ro:6.5,ri:4.5,rh:1.8},{cx:78,cy:25,ro:6.5,ri:4.5,rh:1.8}],
+      wings: [
+        {x:87,y:11,w:11,h:2,rx:0.5},
+        {x:96,y:11,w:1.5,h:5,rx:0},
+      ],
+    },
+
+    viola: {
+      // Porsche 911 Turbo: narrow front → wide rear haunches, rounded roof, whale tail
+      body:    'M4,25 Q5,20 9,16 Q13,12 19,11 Q27,10 36,10 Q46,10 54,11 Q62,11 70,11 Q78,10 84,13 Q90,16 92,21 Q93,24 92,25 Z',
+      haunch:  'M72,11 Q80,9 86,12 Q91,15 92,20 L90,20 Q88,16 83,13 Q77,10 72,12 Z',
+      cockpit: 'M28,11 Q36,4 52,4 Q63,5 68,10 L62,11 Q58,7 49,7 Q38,7 32,11 Z',
+      glass:   'M30,11 Q38,5 52,5 Q62,6 66,10 L60,11 Q57,8 48,8 Q38,8 32,11 Z',
+      cPillar: 'M62,11 Q68,11 72,13 L70,14 Q67,12 62,12 Z',
+      tail1:   'M74,11 Q84,9 90,11 L89,14 Q83,12 74,14 Z',
+      tail2:   'M84,9 Q88,8 90,9 L90,11 Q88,10 84,11 Z',
+      headlight:{cx:8,cy:18,ro:2.8,ri:1.6},
+      rearLight:'M87,19 L92,17 L92,22 L87,22 Z',
+      diffuser: 'M82,22 L92,21 L92,25 L82,25 Z',
+      wheels:  [{cx:19,cy:26,ro:6,ri:4,rh:1.8},{cx:77,cy:26,ro:7.5,ri:5.5,rh:2.2}],
+      wings: [],
+    },
+  };
+
+  // ── DRAW_CARS ─────────────────────────────────────────────
+  function drawCar(ctx, carId, x, y, scale, facing = 'right') {
+    const car = CARS.find(c => c.id === carId);
+    const p   = CAR_PATHS[carId];
+    if (!car || !p) return;
+
+    // Oro uses 110-unit viewbox; all others 90
+    const viewW = carId === 'oro' ? 110 : 90;
+
+    ctx.save();
+    ctx.translate(x, y);
+    if (facing === 'left') {
+      ctx.translate(viewW * scale, 0);
+      ctx.scale(-scale, scale);
+    } else {
+      ctx.scale(scale, scale);
+    }
+
+    function fill(pathStr, color) {
+      if (!pathStr) return;
+      const path = new Path2D(pathStr);
+      ctx.fillStyle = color;
+      ctx.fill(path);
+    }
+
+    function fillRect(wing, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(wing.x, wing.y, wing.w, wing.h, wing.rx || 0);
+      ctx.fill();
+    }
+
+    function wheel(w) {
+      ctx.beginPath();
+      ctx.arc(w.cx, w.cy, w.ro, 0, Math.PI * 2);
+      ctx.fillStyle = car.wheelColor;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(w.cx, w.cy, w.ri, 0, Math.PI * 2);
+      ctx.fillStyle = '#2a2a2a';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(w.cx, w.cy, w.rh, 0, Math.PI * 2);
+      ctx.fillStyle = car.hubColor;
+      ctx.fill();
+    }
+
+    if (p.wheels) p.wheels.forEach(wheel);
+
+    fill(p.body,    car.bodyColor);
+
+    fill(p.haunch,  car.accentColor);
+    fill(p.bonnet,  car.accentColor);
+    fill(p.bonnDome,car.darkColor);
+    fill(p.fastback,car.accentColor);
+    fill(p.buttress1,car.accentColor);
+    fill(p.buttress2,car.accentColor);
+    fill(p.cPillar, car.accentColor);
+    fill(p.diffuser,car.darkColor);
+    fill(p.splitter,'#333333');
+
+    fill(p.cockpit, car.accentColor);
+    fill(p.glass,   car.glassColor);
+
+    fill(p.intake,       car.darkColor);
+    fill(p.intakeGlass,  car.glassColor);
+    fill(p.intake1,      car.darkColor);
+    fill(p.intake1Inner, car.glassColor);
+    fill(p.intake2,      car.darkColor);
+    fill(p.intake2Inner, car.glassColor);
+
+    fill(p.vent,      car.accentColor);
+    fill(p.ventInner, '#221100');
+
+    if (p.wings) p.wings.forEach(w => fillRect(w, car.darkColor));
+
+    fill(p.tail1, car.darkColor);
+    fill(p.tail2, car.darkColor);
+
+    fill(p.light,     car.lightColor);
+    fill(p.rearLight, car.lightColor);
+
+    if (p.headlight) {
+      ctx.beginPath();
+      ctx.arc(p.headlight.cx, p.headlight.cy, p.headlight.ro, 0, Math.PI * 2);
+      ctx.fillStyle = car.lightColor;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(p.headlight.cx, p.headlight.cy, p.headlight.ri, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffdd';
+      ctx.fill();
+    }
+
+    if (carId === 'azzurro') {
+      ctx.fillStyle = car.lightColor;
+      ctx.fillRect(6, 19, 5, 1.5);
+      ctx.fillStyle = '#0066ff';
+      ctx.fillRect(86, 19, 4, 1.5);
+    }
+
+    // Cartoon outline — strokes the body so shapes read clearly at all sizes
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = 'round';
+    ctx.stroke(new Path2D(p.body));
+    if (p.cockpit) ctx.stroke(new Path2D(p.cockpit));
+
+    ctx.restore();
+  }
+
+  // Convenience: draw car centred at (cx, cy) with given pixel width
+  // Oro uses a 110-unit wide viewbox (longer car); all others use 90.
+  function drawCarCentred(ctx, carId, cx, cy, pixelWidth, facing = 'right') {
+    const viewW = carId === 'oro' ? 110 : 90;
+    const scale = pixelWidth / viewW;
+    const x = cx - pixelWidth / 2;
+    const y = cy - (34 * scale) / 2;
+    drawCar(ctx, carId, x, y, scale, facing);
+  }
+  // ── QUESTIONS ─────────────────────────────────────────────
+function randInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+const NUM_WORDS = [
+  'zero','one','two','three','four','five','six','seven',
+  'eight','nine','ten','eleven','twelve','thirteen','fourteen',
+  'fifteen','sixteen','seventeen','eighteen','nineteen','twenty'
+];
+function numWord(n) { return NUM_WORDS[n] || String(n); }
+
+function addSubDistractors(correct) {
+  // Spec: draw from {correct ±1, ±2}, clamp ≥0, shift +1 until unique if collision.
+  const chosen = [];
+  for (const delta of [-1, 1, -2, 2]) {
+    if (chosen.length === 2) break;
+    let candidate = correct + delta;
+    if (candidate < 0) candidate = 0;
+    while (candidate === correct || chosen.includes(candidate)) candidate++;
+    chosen.push(candidate);
+  }
+  return chosen;
+}
+
+function orderingDistractors(correct, sequenceNums) {
+  // distractor1: one before correct; shift down until not in sequence and ≥1
+  let d1 = correct - 1;
+  let tries = 0;
+  while ((sequenceNums.includes(d1) || d1 < 1) && tries < 5) {
+    d1--;
+    tries++;
+  }
+  if (d1 < 1 || d1 === correct) d1 = correct + 3;
+  const d2 = correct + 2;
+  return [d1, d2].filter(v => v >= 1 && v !== correct);
+}
+
+function shuffleButtons(correct, distractors) {
+  const all = [correct, ...distractors];
+  for (let i = all.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [all[i], all[j]] = [all[j], all[i]];
+  }
+  return { buttons: all, correctIdx: all.indexOf(correct) };
+}
+
+function makeAddition(min, max) {
+  const a = randInt(min, Math.floor(max / 2));
+  const b = randInt(min, max - a);
+  const answer = a + b;
+  const distractors = addSubDistractors(answer);
+  const { buttons, correctIdx } = shuffleButtons(answer, distractors);
+  return {
+    type: 'addition',
+    display: `${a} + ${b} = ?`,
+    speech: `${numWord(a)} plus ${numWord(b)} equals what?`,
+    answer, buttons, correctIdx,
+  };
+}
+
+function makeSubtraction(min, max) {
+  const a = randInt(min + 1, max);
+  const b = randInt(min, a);
+  const answer = a - b;
+  const distractors = addSubDistractors(answer);
+  const { buttons, correctIdx } = shuffleButtons(answer, distractors);
+  return {
+    type: 'subtraction',
+    display: `${a} \u2212 ${b} = ?`,
+    speech: `${numWord(a)} minus ${numWord(b)} equals what?`,
+    answer, buttons, correctIdx,
+  };
+}
+
+function makeComparison(min, max) {
+  let a = randInt(min, max);
+  let b = randInt(min, max);
+  while (b === a) b = randInt(min, max);
+  const answer = Math.max(a, b);
+  const buttons = [a, b];
+  const correctIdx = buttons.indexOf(answer);
+  return {
+    type: 'comparison',
+    display: `${a}  VS  ${b}`,
+    speech: `Which is bigger, ${numWord(a)} or ${numWord(b)}?`,
+    answer, buttons, correctIdx,
+  };
+}
+
+function makeOrdering(min, max) {
+  const n = randInt(min, max);
+  const answer = n + 1;
+  const seqNums = [n - 1 >= 1 ? n - 1 : null, n].filter(Boolean);
+  const displaySeq = seqNums.map(String).join(', ') + ', ?';
+  const distractors = orderingDistractors(answer, seqNums);
+  while (distractors.length < 2) distractors.push(answer + distractors.length + 1);
+  const { buttons, correctIdx } = shuffleButtons(answer, distractors.slice(0, 2));
+  return {
+    type: 'ordering',
+    display: displaySeq,
+    speech: `What comes after ${numWord(n)}?`,
+    answer, buttons, correctIdx,
+  };
+}
+
+const MAKERS = [makeAddition, makeSubtraction, makeComparison, makeOrdering];
+
+function generatePool(min, max, count) {
+  const pool = [];
+  const types = [...MAKERS];
+  for (let i = types.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [types[i], types[j]] = [types[j], types[i]];
+  }
+  for (const maker of types) {
+    if (pool.length >= count) break;
+    pool.push(maker(min, max));
+  }
+  while (pool.length < count) {
+    const maker = MAKERS[Math.floor(Math.random() * MAKERS.length)];
+    pool.push(maker(min, max));
+  }
+  return pool;
+}
+
+function generateRace(level) {
+  const lvl = LEVELS[level];
+  const tier1 = generatePool(lvl.tier1.min, lvl.tier1.max, TIER1_COUNT);
+  const tier2 = generatePool(lvl.tier2.min, lvl.tier2.max, TIER2_COUNT);
+  return [...tier1, ...tier2];
+}
+  // ── TESTS ─────────────────────────────────────────────────
+// Run in browser console: runTests()
+function runTests() {
+  let passed = 0; let failed = 0;
+  function assert(label, condition) {
+    if (condition) { console.log(`\u2705 ${label}`); passed++; }
+    else           { console.error(`\u274c ${label}`); failed++; }
+  }
+
+  // randInt
+  {
+    const v = randInt(3, 7);
+    assert('randInt(3,7) in range', v >= 3 && v <= 7);
+  }
+
+  // addSubDistractors: no duplicates, no equals correct, all ≥0
+  for (let c = 0; c <= 20; c++) {
+    const d = addSubDistractors(c);
+    assert(`addSub(${c}): 2 distractors`, d.length === 2);
+    assert(`addSub(${c}): no correct`, !d.includes(c));
+    assert(`addSub(${c}): all ≥0`, d.every(v => v >= 0));
+    assert(`addSub(${c}): unique`, d[0] !== d[1]);
+  }
+
+  // makeAddition: 3 buttons, correct in buttons, unique
+  for (let i = 0; i < 20; i++) {
+    const q = makeAddition(1, 10);
+    assert('addition: 3 buttons', q.buttons.length === 3);
+    assert('addition: correct in buttons', q.buttons[q.correctIdx] === q.answer);
+    assert('addition: answer ≥ 0', q.answer >= 0);
+    assert('addition: unique buttons', new Set(q.buttons).size === 3);
+  }
+
+  // makeSubtraction: answer ≥ 0
+  for (let i = 0; i < 20; i++) {
+    const q = makeSubtraction(1, 10);
+    assert('subtraction: answer ≥ 0', q.answer >= 0);
+    assert('subtraction: correct in buttons', q.buttons[q.correctIdx] === q.answer);
+  }
+
+  // makeComparison: 2 buttons, answer is max, buttons differ
+  for (let i = 0; i < 20; i++) {
+    const q = makeComparison(1, 10);
+    assert('comparison: 2 buttons', q.buttons.length === 2);
+    assert('comparison: answer is max', q.answer === Math.max(...q.buttons));
+    assert('comparison: buttons differ', q.buttons[0] !== q.buttons[1]);
+  }
+
+  // makeOrdering: 3 buttons, correct in buttons, all ≥1, unique
+  for (let i = 0; i < 20; i++) {
+    const q = makeOrdering(1, 10);
+    assert('ordering: 3 buttons', q.buttons.length === 3);
+    assert('ordering: correct in buttons', q.buttons[q.correctIdx] === q.answer);
+    assert('ordering: correct ≥ 1', q.answer >= 1);
+    assert('ordering: unique buttons', new Set(q.buttons).size === 3);
+  }
+
+  // orderingDistractors: sequence-duplicate edge case
+  {
+    const d = orderingDistractors(7, [5, 6]);
+    assert('ordering distractor not in seq [5,6]', !d.includes(5) && !d.includes(6));
+    assert('ordering distractor correct not included', !d.includes(7));
+    assert('ordering distractor ≥1', d.every(v => v >= 1));
+  }
+
+  // makeOrdering with min=max=1
+  {
+    const q = makeOrdering(1, 1);
+    assert('ordering min=max=1: correct in buttons', q.buttons[q.correctIdx] === q.answer);
+    assert('ordering min=max=1: ≥1 buttons', q.buttons.every(v => v >= 1));
+  }
+
+  // addSubDistractors(0): clamp-then-shift
+  {
+    const d = addSubDistractors(0);
+    assert('addSub(0): no zeros equal to correct', !d.includes(0));
+    assert('addSub(0): 2 distractors', d.length === 2);
+    assert('addSub(0): all ≥0', d.every(v => v >= 0));
+    assert('addSub(0): unique', d[0] !== d[1]);
+  }
+
+  // generateRace: 7 questions per level
+  for (let lvl = 1; lvl <= 3; lvl++) {
+    const race = generateRace(lvl);
+    assert(`generateRace(${lvl}): 7 questions`, race.length === 7);
+    assert(`generateRace(${lvl}): all have answer`, race.every(q => q.answer !== undefined));
+  }
+
+  console.log(`\n${passed} passed, ${failed} failed`);
+}
+// ── AUDIO ─────────────────────────────────────────────────
+
+// ── TTS ──────────────────────────────────────────────────
+function initVoices() {
+  const voices = speechSynthesis.getVoices();
+  if (voices.length > 0) {
+    state.voices = voices;
+  } else {
+    speechSynthesis.addEventListener('voiceschanged', () => {
+      state.voices = speechSynthesis.getVoices();
+    }, { once: true });
+  }
+}
+
+function speak(text, onStart) {
+  if (!text) return;
+  speechSynthesis.cancel();
+  const utt = new SpeechSynthesisUtterance(text);
+  const eng = state.voices.find(v => v.lang.startsWith('en'));
+  if (eng) utt.voice = eng;
+  utt.rate  = 0.9;
+  utt.pitch = 1.1;
+  if (onStart) utt.onstart = onStart;
+  speechSynthesis.speak(utt);
+  return utt;
+}
+
+function speakQuestion(q) {
+  let ttsStarted = false;
+  if (state.firstQuestion) {
+    state.iosArrowTimer = setTimeout(() => {
+      if (!ttsStarted) {
+        if (speakerBtnRegion) {
+          const rect = canvas.getBoundingClientRect();
+          const scaleY = rect.height / canvas.height;
+          const btnCanvasY = speakerBtnRegion.y * scaleY + rect.top;
+          const arrow = document.getElementById('iosArrow');
+          arrow.style.top  = `${btnCanvasY - 60}px`;
+          arrow.style.left = `${rect.left + rect.width / 2}px`;
+          arrow.style.transform = 'translateX(-50%)';
+          arrow.style.display = 'block';
+        }
+        state.showIosArrow = true;
+      }
+    }, 1000);
+  }
+  speak(q.speech, () => {
+    ttsStarted = true;
+    dismissIosArrow();
+    state.firstQuestion = false;
+  });
+}
+
+function dismissIosArrow() {
+  clearTimeout(state.iosArrowTimer);
+  state.showIosArrow = false;
+  document.getElementById('iosArrow').style.display = 'none';
+}
+
+function replayQuestion() {
+  if (state.screen !== 'QUESTION') return;
+  dismissIosArrow();
+  speak(state.questions[state.qIndex].speech);
+}
+
+// ── Sound Effects ─────────────────────────────────────────
+function getAudioCtx() {
+  if (!state.audioCtx) {
+    state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
+  return state.audioCtx;
+}
+
+function playChime() {
+  const ctx = getAudioCtx();
+  const now = ctx.currentTime;
+  [523, 659, 784].forEach((freq, i) => {
+    const osc  = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type      = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.3, now + i * 0.1);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.3);
+    osc.start(now + i * 0.1);
+    osc.stop(now + i * 0.1 + 0.3);
+  });
+}
+
+function playBeep() {
+  const ctx = getAudioCtx();
+  const now = ctx.currentTime;
+  const osc  = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.connect(gain); gain.connect(ctx.destination);
+  osc.type = 'sine';
+  osc.frequency.value = 220;
+  gain.gain.setValueAtTime(0.2, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+  osc.start(now);
+  osc.stop(now + 0.4);
+}
+// ── RENDER_CAR_SELECT ─────────────────────────────────────
+function drawCarSelectScreen() {
+  const W = canvas.width, H = canvas.height;
+
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0,   '#ffe066');
+  bg.addColorStop(0.6, '#ff9f43');
+  bg.addColorStop(1,   '#ff6b6b');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#1a1a1a';
+  ctx.font = `bold ${H * 0.07}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('\uD83C\uDFC1 PICK YOUR CAR', W / 2, H * 0.12);
+
+  drawCarCards(W, H);
+  drawLevelSelector(W, H);
+  drawGoButton(W, H);
+}
+
+const carCardRegions = [];
+
+function drawCarCards(W, H) {
+  carCardRegions.length = 0;
+  const cardW   = W * 0.2;
+  const cardH   = H * 0.35;
+  const cardY   = H * 0.17;
+  const spacing = (W - cardW * 4) / 5;
+  const carPxW  = cardW * 0.85;
+
+  CARS.forEach((car, i) => {
+    const cx    = spacing + i * (cardW + spacing) + cardW / 2;
+    const cardX = cx - cardW / 2;
+
+    carCardRegions.push({ x: cardX, y: cardY, w: cardW, h: cardH, idx: i });
+
+    ctx.fillStyle   = 'rgba(255,255,255,0.25)';
+    ctx.strokeStyle = state.selectedCarIdx === i
+      ? 'rgba(255,255,255,0.9)'
+      : 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = state.selectedCarIdx === i ? 4 : 2;
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    if (state.selectedCarIdx === i) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(255,255,255,0.8)';
+      ctx.shadowBlur  = 20;
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, cardW, cardH, 14);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const carY = cardY + cardH * 0.35;
+    drawCarCentred(ctx, car.id, cx, carY, carPxW);
+
+    ctx.fillStyle = '#1a1a1a';
+    ctx.font = `bold ${H * 0.038}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(car.name.toUpperCase(), cx, cardY + cardH * 0.88);
+  });
+}
+
+const levelBtnRegions = [];
+
+function drawLevelSelector(W, H) {
+  levelBtnRegions.length = 0;
+  const labels  = ['1 \u2B50', '2 \u2B50\u2B50', '3 \u2B50\u2B50\u2B50'];
+  const btnW    = W * 0.22;
+  const btnH    = H * 0.11;
+  const btnY    = H * 0.63;
+  const totalW  = btnW * 3 + W * 0.04 * 2;
+  const startX  = (W - totalW) / 2;
+
+  ctx.fillStyle = '#1a1a1a';
+  ctx.font = `bold ${H * 0.045}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('CHOOSE LEVEL', W / 2, btnY - H * 0.025);
+
+  labels.forEach((label, i) => {
+    const bx = startX + i * (btnW + W * 0.04);
+    levelBtnRegions.push({ x: bx, y: btnY, w: btnW, h: btnH, level: i + 1 });
+
+    const selected = state.selectedLevel === i + 1;
+    ctx.fillStyle   = selected ? '#1a1a1a' : 'rgba(255,255,255,0.3)';
+    ctx.strokeStyle = selected ? '#1a1a1a' : 'rgba(0,0,0,0.2)';
+    ctx.lineWidth   = selected ? 3 : 1.5;
+    ctx.beginPath();
+    ctx.roundRect(bx, btnY, btnW, btnH, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    if (selected) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.4)';
+      ctx.shadowBlur  = 12;
+      ctx.beginPath();
+      ctx.roundRect(bx, btnY, btnW, btnH, 12);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.fillStyle = selected ? '#ffffff' : '#1a1a1a';
+    ctx.font      = `bold ${H * 0.048}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(label, bx + btnW / 2, btnY + btnH * 0.65);
+  });
+}
+
+let goButtonRegion = null;
+
+function drawGoButton(W, H) {
+  const btnW  = W * 0.28;
+  const btnH  = H * 0.1;
+  const bx    = W / 2 - btnW / 2;
+  const by    = H * 0.82;
+  const ready = state.selectedCarIdx !== null && state.selectedLevel !== null;
+
+  goButtonRegion = ready ? { x: bx, y: by, w: btnW, h: btnH } : null;
+
+  ctx.fillStyle = ready ? '#1a1a1a' : 'rgba(0,0,0,0.2)';
+  ctx.beginPath();
+  ctx.roundRect(bx, by, btnW, btnH, btnH / 2);
+  ctx.fill();
+
+  if (ready) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur  = 16;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, btnW, btnH, btnH / 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.fillStyle = ready ? '#ffffff' : 'rgba(255,255,255,0.4)';
+  ctx.font      = `900 ${H * 0.055}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('GO! \uD83C\uDFC1', W / 2, by + btnH * 0.68);
+}
+// ── RENDER_RACE ───────────────────────────────────────────
+// Lane layout (Y positions as fraction of canvas height)
+const LANE_TOP    = 0.12;
+const SKY_FRAC    = LANE_TOP;
+
+function drawRaceScreen(dt) {
+  const W = canvas.width, H = canvas.height;
+
+  // Sky gradient
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, H * SKY_FRAC);
+  skyGrad.addColorStop(0, SKY_TOP);
+  skyGrad.addColorStop(1, SKY_BOT);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, H * SKY_FRAC);
+
+  drawClouds(W, H);
+
+  // Road
+  const roadY = H * SKY_FRAC;
+  const roadH = H * (1 - SKY_FRAC) - H * 0.08;
+  ctx.fillStyle = ROAD_COLOR;
+  ctx.fillRect(0, roadY, W, roadH);
+
+  // NOTE: roadOffset is advanced only in the game loop (LOOP section).
+  // Do NOT advance it here — that would cause double-scroll.
+
+  drawLaneMarkings(W, H, roadY, roadH);
+  drawRacingCars(W, H);
+  drawHud(W, H);
+}
+
+function drawClouds(W, H) {
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  [[0.15, 0.05, 40, 9], [0.55, 0.08, 55, 7]].forEach(([fx, fy, w, h]) => {
+    ctx.beginPath();
+    ctx.ellipse(W * fx, H * fy, w, h, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function drawLaneMarkings(W, H, roadY, roadH) {
+  const laneH = roadH / 3;
+  ctx.setLineDash([30, 20]);
+  ctx.lineDashOffset = -(state.roadOffset % 50); // scrolls dashes left as roadOffset grows
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = 3;
+  [1, 2].forEach(i => {
+    const y = roadY + laneH * i;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  ctx.lineDashOffset = 0;
+}
+
+function drawRacingCars(W, H) {
+  const roadY = H * SKY_FRAC;
+  const roadH = H * (1 - SKY_FRAC) - H * 0.08;
+  const laneH = roadH / 3;
+
+  const playerX = W * 0.40;
+  const D_SCALE = 3;
+
+  const ai1X = playerX + (state.ai1VisualDist - state.playerDist) * D_SCALE;
+  const ai2X = playerX + (state.ai2VisualDist - state.playerDist) * D_SCALE;
+
+  const aiCars = getAiCars();
+
+  const ai1Y  = roadY + laneH * 0.5;
+  const ai2Y  = roadY + laneH * 1.5;
+  const plY   = roadY + laneH * 2.5;
+
+  const ai1W  = W * 0.10;
+  const ai2W  = W * 0.12;
+  const plW   = W * 0.17;
+
+  // Draw back to front: ai1 (top lane), ai2 (middle), player (bottom/foreground)
+  // facing='left' mirrors the paths so cars face right (forward direction)
+  drawCarCentred(ctx, aiCars[0].id, ai1X, ai1Y, ai1W, 'left');
+  drawCarCentred(ctx, aiCars[1].id, ai2X, ai2Y, ai2W, 'left');
+  drawCarCentred(ctx, getPlayerCar().id, playerX, plY, plW, 'left');
+
+  // "YOU" label under player car
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.font      = `bold ${H * 0.03}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('YOU', playerX, plY + plW * (34 / 90) / 2 + H * 0.03);
+}
+
+function drawHud(W, H) {
+  const hudH = H * 0.08;
+  const hudY = H - hudH;
+
+  const hudGrad = ctx.createLinearGradient(0, hudY, W, hudY);
+  HUD_GRAD_STOPS.forEach((c, i) => hudGrad.addColorStop(i / (HUD_GRAD_STOPS.length - 1), c));
+  ctx.fillStyle = hudGrad;
+  ctx.fillRect(0, hudY, W, hudH);
+
+  const cy = hudY + hudH / 2;
+
+  // Q counter (left)
+  ctx.fillStyle = '#1a1a1a';
+  ctx.font      = `bold ${hudH * 0.5}px sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.fillText(`Q ${state.qIndex + 1} of ${TOTAL_QUESTIONS}`, W * 0.02, cy + hudH * 0.18);
+
+  // Answer dots (centre)
+  const dotR    = hudH * 0.18;
+  const dotGap  = dotR * 2.8;
+  const dotsW   = (TOTAL_QUESTIONS - 1) * dotGap;
+  const dotStartX = W / 2 - dotsW / 2;
+  for (let i = 0; i < TOTAL_QUESTIONS; i++) {
+    const dx = dotStartX + i * dotGap;
+    ctx.beginPath();
+    ctx.arc(dx, cy, dotR, 0, Math.PI * 2);
+    if (i < state.answers.length) {
+      ctx.fillStyle = state.answers[i] ? '#2dc653' : '#e63946';
+    } else {
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    }
+    ctx.fill();
+  }
+
+  // Position medal (right)
+  const pos = getRacePosition();
+  const medals = ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49'];
+  ctx.font      = `${hudH * 0.58}px sans-serif`;
+  ctx.textAlign = 'right';
+  ctx.fillText(medals[pos - 1], W * 0.98, cy + hudH * 0.2);
+}
+
+// ── RENDER_QUESTION ───────────────────────────────────────
+const answerBtnRegions = [];
+let speakerBtnRegion   = null;
+
+function drawQuestionOverlay() {
+  const W = canvas.width, H = canvas.height;
+  const q = state.questions[state.qIndex];
+
+  // Dim the race behind
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Panel
+  const panelH = H * 0.42;
+  const panelY = H - panelH;
+  const panelW = W;
+  const radius = 20;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(0, panelY, panelW, panelH, [radius, radius, 0, 0]);
+  ctx.fill();
+
+  // Yellow top border
+  ctx.fillStyle = PANEL_BORDER;
+  ctx.fillRect(0, panelY, panelW, 5);
+
+  // Question text
+  ctx.fillStyle = '#1a1a1a';
+  ctx.font      = `900 ${H * 0.09}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText(q.display, W / 2, panelY + panelH * 0.33);
+
+  // Speaker button
+  const spSize = H * 0.07;
+  const spX    = W / 2 - spSize / 2;
+  const spY    = panelY + panelH * 0.38;
+  speakerBtnRegion = { x: spX, y: spY, w: spSize, h: spSize };
+  ctx.font      = `${spSize}px sans-serif`;
+  ctx.fillText('\uD83D\uDD0A', W / 2, spY + spSize * 0.85);
+
+  drawAnswerButtons(q, W, H, panelY, panelH);
+}
+
+function drawAnswerButtons(q, W, H, panelY, panelH) {
+  answerBtnRegions.length = 0;
+  const btnCount  = q.buttons.length;
+  const btnH      = H * 0.11;
+  const btnW      = W * (btnCount === 2 ? 0.32 : 0.24);
+  const gap       = W * 0.03;
+  const totalBtnW = btnCount * btnW + (btnCount - 1) * gap;
+  const startX    = W / 2 - totalBtnW / 2;
+  const btnY      = panelY + panelH * 0.56;
+
+  q.buttons.forEach((val, i) => {
+    const bx = startX + i * (btnW + gap);
+
+    let btnFill   = BTN_COLOR;
+    let btnShadow = BTN_SHADOW;
+    if (state.flash && state.flash.btnIdx === i) {
+      btnFill   = state.flash.correct ? '#2dc653' : '#e63946';
+      btnShadow = state.flash.correct ? '#1a7a33' : '#9b1a24';
+    }
+
+    // Shadow (pressed effect)
+    ctx.fillStyle = btnShadow;
+    ctx.beginPath();
+    ctx.roundRect(bx, btnY + 5, btnW, btnH, 14);
+    ctx.fill();
+
+    // Button face
+    ctx.fillStyle = btnFill;
+    ctx.beginPath();
+    ctx.roundRect(bx, btnY, btnW, btnH, 14);
+    ctx.fill();
+
+    // Number label
+    ctx.fillStyle = '#ffffff';
+    ctx.font      = `900 ${H * 0.08}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(String(val), bx + btnW / 2, btnY + btnH * 0.7);
+
+    answerBtnRegions.push({ x: bx, y: btnY, w: btnW, h: btnH, idx: i });
+  });
+}
+
+function handleQuestionInput(pt) {
+  if (speakerBtnRegion && hitTest(pt, speakerBtnRegion)) {
+    dismissIosArrow();
+    replayQuestion();
+    return;
+  }
+  // Ignore taps during flash feedback
+  if (state.flash) return;
+  for (const region of answerBtnRegions) {
+    if (hitTest(pt, region)) {
+      submitAnswer(region.idx);
+      return;
+    }
+  }
+}
+
+function submitAnswer(btnIdx) {
+  const q       = state.questions[state.qIndex];
+  const correct = btnIdx === q.correctIdx;
+  state.answers.push(correct);
+
+  // Flash feedback (500ms)
+  state.flash = { correct, btnIdx, until: performance.now() + 500 };
+
+  if (correct) {
+    playChime();
+    state.playerDist += PLAYER_HIT_STEP;   // player surges (+35)
+    state.surgeUntil = performance.now() + 1400; // road speed burst for 1.4s
+  } else {
+    playBeep();
+    state.ai1Dist += AI_BONUS_STEP;        // bonus on wrong (+15 each)
+    state.ai2Dist += AI_BONUS_STEP;
+  }
+
+  // Always advance AI base step every question (+10 each, regardless of answer)
+  state.ai1Dist += AI_BASE_STEP;
+  state.ai2Dist += AI_BASE_STEP;
+  // Net: correct → each AI +10; wrong → each AI +15+10 = +25
+
+  setTimeout(() => {
+    state.flash = null;
+    state.qIndex++;
+    if (state.qIndex >= TOTAL_QUESTIONS) {
+      endRace();
+    } else {
+      state.screen  = 'RACING';
+      state.nextQAt = state.activeMs + Q_INTERVAL;
+    }
+  }, 500);
+}
+
+function endRace() {
+  state.screen = 'FINISH';
+}
+
+// ── RENDER_FINISH ─────────────────────────────────────────
+let raceAgainRegion = null;
+let changeCarRegion = null;
+
+function drawFinishScreen() {
+  const W = canvas.width, H = canvas.height;
+  const won = playerWon();
+
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0,   '#fff9c4');
+  bg.addColorStop(0.5, '#ffe082');
+  bg.addColorStop(1,   '#ffcc02');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Trophy / flag
+  ctx.font      = `${H * 0.15}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText(won ? '\uD83C\uDFC6' : '\uD83C\uDFC1', W / 2, H * 0.22);
+
+  // Result text
+  ctx.fillStyle = won ? '#7a0000' : '#1a1a1a';
+  ctx.font      = `900 ${H * 0.1}px sans-serif`;
+  ctx.fillText(won ? 'YOU WIN!' : 'SO CLOSE!', W / 2, H * 0.38);
+
+  // Player's car
+  drawCarCentred(ctx, getPlayerCar().id, W / 2, H * 0.52, W * 0.22);
+
+  // Score
+  const score = getScore();
+  const stars = '\u2B50'.repeat(score) + '\u2606'.repeat(TOTAL_QUESTIONS - score);
+  ctx.fillStyle = '#5a3e00';
+  ctx.font      = `bold ${H * 0.05}px sans-serif`;
+  ctx.fillText(`${score} / ${TOTAL_QUESTIONS}`, W / 2, H * 0.65);
+  ctx.font      = `${H * 0.04}px sans-serif`;
+  ctx.fillText(stars, W / 2, H * 0.71);
+
+  // Buttons
+  const btnW = W * 0.3;
+  const btnH = H * 0.09;
+  const gap  = W * 0.04;
+  const by   = H * 0.78;
+  const rax  = W / 2 - btnW - gap / 2;
+  const ccx  = W / 2 + gap / 2;
+
+  raceAgainRegion = { x: rax, y: by, w: btnW, h: btnH };
+  changeCarRegion = { x: ccx, y: by, w: btnW, h: btnH };
+
+  // RACE AGAIN button (red)
+  ctx.fillStyle = BTN_SHADOW;
+  ctx.beginPath(); ctx.roundRect(rax, by + 4, btnW, btnH, 14); ctx.fill();
+  ctx.fillStyle = BTN_COLOR;
+  ctx.beginPath(); ctx.roundRect(rax, by, btnW, btnH, 14); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font      = `900 ${H * 0.042}px sans-serif`;
+  ctx.fillText('RACE AGAIN', rax + btnW / 2, by + btnH * 0.68);
+
+  // CHANGE CAR button (dark translucent)
+  ctx.fillStyle = 'rgba(0,0,0,0.15)';
+  ctx.beginPath(); ctx.roundRect(ccx, by, btnW, btnH, 14); ctx.fill();
+  ctx.fillStyle = '#3a2200';
+  ctx.font      = `bold ${H * 0.038}px sans-serif`;
+  ctx.fillText('CHANGE CAR', ccx + btnW / 2, by + btnH * 0.68);
+}
+
+function handleFinishInput(pt) {
+  if (raceAgainRegion && hitTest(pt, raceAgainRegion)) {
+    startRace();
+  } else if (changeCarRegion && hitTest(pt, changeCarRegion)) {
+    state.screen = 'CAR_SELECT';
+  }
+}
+// ── INPUT ─────────────────────────────────────────────────
+function getCanvasPoint(e) {
+  const rect   = canvas.getBoundingClientRect();
+  const scaleX = canvas.width  / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * scaleX,
+    y: (clientY - rect.top)  * scaleY,
+  };
+}
+
+function hitTest(pt, region) {
+  return pt.x >= region.x && pt.x <= region.x + region.w
+      && pt.y >= region.y && pt.y <= region.y + region.h;
+}
+
+function handlePointerDown(e) {
+  e.preventDefault();
+  const pt = getCanvasPoint(e);
+  if (state.screen === 'CAR_SELECT') {
+    handleCarSelectInput(pt);
+  } else if (state.screen === 'QUESTION') {
+    handleQuestionInput(pt);
+  } else if (state.screen === 'FINISH') {
+    handleFinishInput(pt);
+  }
+}
+
+canvas.addEventListener('mousedown',  handlePointerDown);
+canvas.addEventListener('touchstart', handlePointerDown, { passive: false });
+
+function handleCarSelectInput(pt) {
+  for (const region of carCardRegions) {
+    if (hitTest(pt, region)) {
+      state.selectedCarIdx = region.idx;
+      speak(CARS[region.idx].name + '!');
+      savePrefs();
+      return;
+    }
+  }
+  for (const region of levelBtnRegions) {
+    if (hitTest(pt, region)) {
+      state.selectedLevel = region.level;
+      speak(`Level ${region.level}!`);
+      savePrefs();
+      return;
+    }
+  }
+  if (goButtonRegion && hitTest(pt, goButtonRegion)) {
+    startRace();
+  }
+}
+
+function savePrefs() {
+  if (state.selectedCarIdx !== null)
+    localStorage.setItem('carIdx', state.selectedCarIdx);
+  if (state.selectedLevel !== null)
+    localStorage.setItem('level', state.selectedLevel);
+}
+
+function loadPrefs() {
+  const carIdx = localStorage.getItem('carIdx');
+  const level  = localStorage.getItem('level');
+  if (carIdx !== null) state.selectedCarIdx = parseInt(carIdx, 10);
+  if (level  !== null) state.selectedLevel  = parseInt(level,  10);
+}
+
+function startRace() {
+  state.questions   = generateRace(state.selectedLevel);
+  state.qIndex      = 0;
+  state.answers     = [];
+  state.playerDist  = 0;
+  state.ai1Dist     = 0;
+  state.ai2Dist     = 0;
+  state.activeMs    = 0;
+  state.lastTs      = null;
+  state.nextQAt     = FIRST_Q_DELAY;
+  state.roadOffset  = 0;
+  state.flash          = null;
+  state.ai1VisualDist  = 0;
+  state.ai2VisualDist  = 0;
+  state.surgeUntil     = 0;
+  state.firstQuestion  = true;
+  state.screen         = 'RACING';
+}
+// ── LOOP ──────────────────────────────────────────────────
+function gameLoop(timestamp) {
+  requestAnimationFrame(gameLoop);
+
+  const dt = state.lastTs !== null ? timestamp - state.lastTs : 16;
+  state.lastTs = timestamp;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  if (state.screen === 'CAR_SELECT') {
+    drawCarSelectScreen();
+
+  } else if (state.screen === 'RACING') {
+    state.activeMs += dt;
+
+    // Road scroll: faster base speed; burst on correct answer
+    const surging = performance.now() < state.surgeUntil;
+    state.roadOffset = (state.roadOffset + dt * (surging ? 4 : 1.5)) % 60;
+
+    // Smoothly animate AI car visual positions toward actual distances
+    // alpha ≈ how far to move per frame; at 60fps a 0.08 alpha gives ~80% of the way in ~20 frames
+    const alpha = Math.min(1, dt * 0.006);
+    state.ai1VisualDist += (state.ai1Dist - state.ai1VisualDist) * alpha;
+    state.ai2VisualDist += (state.ai2Dist - state.ai2VisualDist) * alpha;
+
+    drawRaceScreen(dt);
+
+    if (state.activeMs >= state.nextQAt && state.qIndex < TOTAL_QUESTIONS) {
+      triggerQuestion();
+    }
+
+  } else if (state.screen === 'QUESTION') {
+    drawRaceScreen(0);
+    drawQuestionOverlay();
+
+  } else if (state.screen === 'FINISH') {
+    drawFinishScreen();
+  }
+}
+
+function triggerQuestion() {
+  state.screen = 'QUESTION';
+  speakQuestion(state.questions[state.qIndex]);
+}
+// ── INIT ──────────────────────────────────────────────────
+function resizeCanvas() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const aspect = 16 / 9;
+  let w, h;
+  if (vw / vh >= aspect) { h = vh; w = Math.round(h * aspect); }
+  else                    { w = vw; h = Math.round(w / aspect); }
+  canvas.width = w; canvas.height = h;
+}
+
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+initVoices();
+loadPrefs();
+requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>
