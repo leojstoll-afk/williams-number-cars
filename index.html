@@ -180,72 +180,101 @@
 
   const CAR_PATHS = {
     rosso: {
-      // McLaren Artura: teardrop cockpit, narrow waist, flying buttress intake
-      body:    'M4,25 Q5,19 8,16 Q11,12 17,10 Q24,8 32,8 Q40,8 46,9 Q52,10 58,10 Q65,9 72,11 Q80,14 85,19 Q88,22 88,25 Z',
-      cockpit: 'M28,9 Q36,3 50,3 Q60,4 65,9 L59,10 Q54,6 46,6 Q37,6 31,10 Z',
-      glass:   'M30,9 Q38,4 50,4 Q59,5 63,9 L57,10 Q52,7 44,7 Q36,7 32,10 Z',
-      intake:  'M62,10 Q68,9 72,11 L70,16 Q66,15 62,14 Z',
-      intakeGlass: 'M63,11 Q67,10 70,12 L68,15 Q65,14 63,13 Z',
-      light:   'M5,20 L10,16 L12,18 L7,22 Z',
-      splitter:'M4,25 L2,26 L4,27 L8,26 Z',
-      wheels:  [{cx:19,cy:26,ro:6,ri:4,rh:1.8},{cx:73,cy:26,ro:6.5,ri:4.5,rh:2}],
+      // Ferrari F8 Tributo: low wedge, long bonnet, cabin far back, rear wing
+      // Body with wheel arch cutouts — wheels at cx:18 and cx:73
+      body:    'M2,24 Q2,19 5,16 L9,12 Q14,9.5 20,9 L44,8.5 Q56,8.5 62,9.5 Q68,10.5 73,12 Q79,14 84,17 Q87,20 88,23 L88,25 L81,25 Q77,20 73,20 Q69,20 65,25 L26,25 Q22,20 18,20 Q14,20 10,25 L2,25 Z',
+      splitter:'M2,24 L0,25 L0,27 L10,26 L10,25 Z',
+      bonnet:  'M9,12 Q11,10.5 15,10 L16,12 Q12,12.5 10,14 Q7,17 5,21 L3,21 Q3,17 5,16 L9,12 Z',
+      bonnetVent: 'M28,9 L40,9 L39,10.5 L29,10.5 Z',
+      cockpit: 'M54,9 Q59,3.5 66,3 Q73,3 76,8 L77,10 L72,11 Q69,6.5 65,6 Q59,6 56,10 Z',
+      glass:   'M56,9 Q60,4.5 66,4 Q72,4 74,8.5 L75,10 L70,11 Q68,7.5 64,7 Q59,7 57,10 Z',
+      intake:  'M68,11 Q73,10 78,11 L79,13 L79,19 Q75,20 70,19 L68,15 Z',
+      intakeGlass: 'M69,12 Q73,11 77,12 L78,14 L78,18 Q74,19 70,18 L69,15 Z',
+      light:   'M5,18 L10,13 L12,14 L12,17 L8,20 Z',
+      rearLight: 'M84,17 Q87,17 87,19.5 Q87,21 84,21 Q82,21 82,19.5 Q82,17 84,17 Z',
+      rearLight2:'M84,22 Q87,22 87,24 Q87,25 84,25 Q82,25 82,24 Q82,22 84,22 Z',
+      diffuser: 'M82,24 L88,23 L89,25 L88,27 L82,27 L82,25 Z',
+      sideSkirt: 'M26,24.5 L65,24.5 L65,25 L26,25 Z',
+      doorLine: 'M42,9 L42,24.5',
+      mirror:  'M51,9 L53,8 L53,10 L51,10 Z',
+      wheels:  [{cx:18,cy:26,ro:6.5,ri:4.5,rh:2},{cx:73,cy:26,ro:6.5,ri:4.5,rh:2}],
       wings: [
-        {x:80,y:13,w:9,h:2,rx:0.5},
-        {x:87,y:13,w:1.5,h:5,rx:0},
+        {x:82,y:16.5,w:6,h:1.5,rx:0.5},
+        {x:86,y:16.5,w:1.5,h:4.5,rx:0},
       ],
     },
 
     azzurro: {
-      // Rimac Nevera: ultra-wide haunches, massive side scoops, full-width LED strips
-      body:    'M4,25 Q4,19 8,14 Q13,10 21,8 Q31,7 42,7 Q53,7 60,8 Q68,8 76,11 Q84,14 88,19 Q90,22 90,25 Z',
-      haunch:  'M74,10 Q83,9 88,13 Q91,16 90,20 L88,19 Q88,16 84,13 Q78,10 74,11 Z',
-      cockpit: 'M30,7 Q42,2 56,2 Q67,3 70,8 L63,8 Q60,5 52,5 Q41,5 34,9 Z',
-      glass:   'M32,8 Q43,3 56,3 Q66,4 68,8 L61,8 Q58,6 50,6 Q40,6 34,9 Z',
-      intake1: 'M56,14 Q63,12 68,13 L66,19 Q61,19 56,18 Z',
-      intake1Inner: 'M57,15 Q63,13 67,14 L65,18 Q60,18 57,17 Z',
-      intake2: 'M20,17 Q24,15 28,15 L27,20 Q23,20 20,19 Z',
-      intake2Inner: 'M21,17 Q24,16 27,16 L26,19 Q23,19 21,18 Z',
-      diffuser:'M82,23 L90,21 L90,25 L82,25 Z',
-      wheels:  [{cx:20,cy:26,ro:7,ri:5,rh:2.2},{cx:76,cy:26,ro:7.5,ri:5.5,rh:2.5}],
+      // McLaren 720S: ultra-low, narrow cabin, flying buttresses, wide rear
+      // Body with wheel arch cutouts — wheels at cx:17 and cx:74
+      body:    'M3,24 Q3,20 6,17 Q9,13 14,11 Q19,9.5 25,9 L44,8 Q54,7.5 62,8 Q70,9 76,11 Q82,14 86,18 Q89,22 89,24 L89,25 L82,25 Q78,20 74,20 Q70,20 66,25 L25,25 Q21,20.5 17,20.5 Q13,20.5 9,25 L3,25 Z',
+      splitter:'M3,24 L1,25 L1,27 L9,26 L9,25 Z',
+      haunch:  'M76,11 Q84,10 88,14 Q91,18 89,23 L87,22 Q89,19 87,15 Q83,11.5 76,12 Z',
+      cockpit: 'M34,8.5 Q41,3 50,2.5 Q59,2.5 64,7 L65,8.5 L60,9 Q57,5.5 50,5 Q42,5 38,9 Z',
+      glass:   'M36,8.5 Q42,4 50,3.5 Q58,3.5 62,7 L63,8.5 L58,9 Q55,6.5 49,6 Q42,6 39,9 Z',
+      buttress1: 'M60,8 Q66,8.5 72,11 L70,12 Q65,9.5 60,9 Z',
+      buttress2: 'M62,7 Q68,7.5 74,10 L72,11 Q67,8.5 62,8 Z',
+      intake1: 'M60,9 Q66,8 70,10 L69,20 Q65,21 61,20 L60,14 Z',
+      intake1Inner: 'M61,10 Q65,9 68,11 L67,19 Q64,20 62,19 L61,14 Z',
+      intake2: 'M14,15 Q17,13 21,12.5 L21,19 Q17,19.5 14,18 Z',
+      intake2Inner: 'M15,15.5 Q17,14 20,13.5 L20,18 Q17,18.5 15,17 Z',
+      light:   'M4,20 L4,18 L12,14 L12,16 Z',
+      diffuser:'M82,24 L89,22 L90,25 L89,27 L82,27 Z',
+      sideSkirt: 'M25,24.5 L66,24.5 L66,25 L25,25 Z',
+      doorLine: 'M38,8.5 L38,24.5',
+      mirror:  'M31,9 L33,8 L33,10 L31,10 Z',
+      wheels:  [{cx:17,cy:26,ro:6,ri:4,rh:1.8},{cx:74,cy:26,ro:6.5,ri:4.5,rh:2}],
       wings: [],
+      extraLights: true,
     },
 
     oro: {
-      // Ferrari 812 Competizione: very long bonnet, flying buttresses, round headlights
-      // NOTE: Oro paths use a wider 110×34 viewbox (long bonnet + rear wing exceed 90 units).
-      // drawCarCentred checks carId === 'oro' and divides by 110 instead of 90.
-      body:    'M3,24 Q4,18 8,13 Q13,9 20,8 Q30,7 46,7 Q56,7 63,8 Q70,9 78,11 Q88,14 93,19 Q96,22 96,24 Z',
-      bonnet:  'M3,24 Q4,17 8,13 Q11,10 16,9 L17,11 Q13,12 10,15 Q7,18 6,24 Z',
-      bonnDome:'M18,8 Q32,7 46,7 L45,9 Q32,9 18,10 Z',
-      cockpit: 'M55,8 Q64,3 74,3 Q82,4 85,8 L80,9 Q77,6 70,6 Q62,6 58,10 Z',
-      glass:   'M57,9 Q65,4 74,4 Q81,5 83,9 L78,10 Q75,7 68,7 Q61,7 59,10 Z',
-      buttress1:'M79,9 Q85,10 88,13 L86,14 Q83,11 79,10 Z',
-      buttress2:'M81,8 Q87,9 90,12 L88,13 Q85,10 81,9 Z',
-      fastback: 'M85,10 Q92,12 98,18 L96,19 Q90,14 85,12 Z',
-      vent:    'M44,17 Q50,15 57,15 L55,20 Q49,20 44,19 Z',
-      ventInner:'M45,17 Q50,16 56,16 L54,19 Q49,19 45,18 Z',
-      splitter:'M3,24 L1,25 L3,26 L7,25 Z',
-      headlight:{cx:7,cy:15,ro:2.5,ri:1.4},
-      wheels:  [{cx:20,cy:25,ro:6.5,ri:4.5,rh:1.8},{cx:78,cy:25,ro:6.5,ri:4.5,rh:1.8}],
-      wings: [
-        {x:87,y:11,w:11,h:2,rx:0.5},
-        {x:96,y:11,w:1.5,h:5,rx:0},
-      ],
+      // Bugatti Chiron: massive wide body, horseshoe grille, C-line, huge haunches
+      // NOTE: 110×34 viewbox. Body with wheel arch cutouts — wheels at cx:23 and cx:82
+      body:    'M4,24 Q5,19 8,15 Q12,11 18,10 L32,9 Q44,8 56,8 Q68,8 78,9.5 Q88,11 95,16 Q100,20 101,24 L101,25 L91,25 Q87,19.5 82,19.5 Q77,19.5 73,25 L31,25 Q27,20 23,20 Q19,20 15,25 L4,25 Z',
+      splitter:'M4,24 L2,25 L2,27 L12,26 L12,25 Z',
+      grille:  'M6,18 Q7,14 11,11.5 Q14,10 18,10 L18,12 Q14,12 11,13.5 Q8,16 7,20 Z',
+      grilleInner: 'M7,18 Q8,15 11,12.5 Q13,11 17,11 L17,12 Q13,12.5 11,14.5 Q9,17 8,19 Z',
+      haunch:  'M82,10 Q94,9 101,16 Q104,20 101,24 L99,23 Q101,20 98,16 Q92,11 82,11.5 Z',
+      intake1: 'M62,11 Q70,10 75,12 Q77,14 76,18 Q74,21 68,22 L62,22 Q59,20 59,16 Q59,12 62,11 Z',
+      intake1Inner: 'M63,12 Q69,11 74,13 Q76,15 75,18 Q73,20 68,21 L63,21 Q61,19 61,16 Q61,13 63,12 Z',
+      intake2: 'M20,17 Q23,15 28,15 L27,20 Q23,20 20,19 Z',
+      intake2Inner: 'M21,17.5 Q23,16 27,16 L26,19 Q23,19 21,18.5 Z',
+      cockpit: 'M40,8.5 Q48,3 58,2.5 Q68,2.5 73,8 L74,9 L68,9.5 Q65,6 57,5.5 Q48,5.5 44,9 Z',
+      glass:   'M42,8.5 Q49,4 58,3.5 Q67,3.5 71,8 L72,9 L66,9.5 Q63,7 56,6.5 Q48,6.5 45,9 Z',
+      spine:   'M73,9 L82,10.5 L81,11.5 L73,10 Z',
+      headlight:{cx:10,cy:16,ro:3.2,ri:1.8},
+      diffuser: 'M91,24 L101,22 L102,25 L101,27 L91,27 Z',
+      sideSkirt: 'M31,24.5 L73,24.5 L73,25 L31,25 Z',
+      doorLine: 'M45,8.5 L45,24.5',
+      mirror:  'M37,9.5 L39,8.5 L39,10.5 L37,10.5 Z',
+      wheels:  [{cx:23,cy:26,ro:6.5,ri:4.5,rh:2},{cx:82,cy:26,ro:7,ri:5,rh:2.2}],
+      wings: [],
     },
 
     viola: {
-      // Porsche 911 Turbo: narrow front → wide rear haunches, rounded roof, whale tail
-      body:    'M4,25 Q5,20 9,16 Q13,12 19,11 Q27,10 36,10 Q46,10 54,11 Q62,11 70,11 Q78,10 84,13 Q90,16 92,21 Q93,24 92,25 Z',
-      haunch:  'M72,11 Q80,9 86,12 Q91,15 92,20 L90,20 Q88,16 83,13 Q77,10 72,12 Z',
-      cockpit: 'M28,11 Q36,4 52,4 Q63,5 68,10 L62,11 Q58,7 49,7 Q38,7 32,11 Z',
-      glass:   'M30,11 Q38,5 52,5 Q62,6 66,10 L60,11 Q57,8 48,8 Q38,8 32,11 Z',
-      cPillar: 'M62,11 Q68,11 72,13 L70,14 Q67,12 62,12 Z',
-      tail1:   'M74,11 Q84,9 90,11 L89,14 Q83,12 74,14 Z',
-      tail2:   'M84,9 Q88,8 90,9 L90,11 Q88,10 84,11 Z',
-      headlight:{cx:8,cy:18,ro:2.8,ri:1.6},
-      rearLight:'M87,19 L92,17 L92,22 L87,22 Z',
-      diffuser: 'M82,22 L92,21 L92,25 L82,25 Z',
-      wheels:  [{cx:19,cy:26,ro:6,ri:4,rh:1.8},{cx:77,cy:26,ro:7.5,ri:5.5,rh:2.2}],
+      // Bentley Continental GT: elegant long bonnet, upright grille, round lights
+      // Body with wheel arch cutouts — wheels at cx:17 and cx:76
+      body:    'M3,24 Q4,18 7,15 Q11,11.5 17,10 L32,9.5 Q44,9 54,9 Q64,9 72,10 Q78,11.5 83,14 Q87,17 89,21 Q90,24 90,25 L84,25 Q80,20 76,20 Q72,20 68,25 L25,25 Q21,20 17,20 Q13,20 9,25 L3,25 Z',
+      splitter:'M3,24 L1,25 L1,27 L9,26 L9,25 Z',
+      bonnet:  'M5,21 Q5,17 7,15 Q10,12 15,10.5 L16,12 Q12,13 9,15.5 Q6,18 5,21 Z',
+      bonnDome:'M22,9.5 Q34,9 46,9 L45,10.5 Q33,10.5 22,11 Z',
+      grille:  'M5,18 Q6,14 9,12 Q12,10.5 16,10 L16,12 Q12,12.5 9,14.5 Q7,16.5 6,19 Z',
+      cockpit: 'M38,9.5 Q45,4 55,3.5 Q65,3.5 70,9 L71,10 L65,10.5 Q62,7 55,6.5 Q46,6.5 42,10 Z',
+      glass:   'M40,9.5 Q46,5 55,4.5 Q64,4.5 68,9 L69,10 L63,10.5 Q60,8 54,7.5 Q46,7.5 43,10 Z',
+      cPillar: 'M64,10.5 Q70,10 76,12 L74,13.5 Q69,12 64,12 Z',
+      vent:    'M24,12.5 Q28,11.5 32,12 L31,16 Q27,16 24,15.5 Z',
+      ventInner:'M25,13 Q28,12.5 31,12.5 L30,15.5 Q27,15.5 25,15 Z',
+      vent2:   'M75,13 Q80,12 84,13 L83,18 Q79,18 75,17 Z',
+      vent2Inner:'M76,14 Q80,13 83,14 L82,17 Q79,17 76,16 Z',
+      headlight:{cx:9,cy:16,ro:3.5,ri:2},
+      rearLight:'M86,18 L90,18 L90,23 L86,23 Z',
+      diffuser: 'M84,24 L90,22 L91,25 L90,27 L84,27 Z',
+      sideTrim: 'M25,18.5 L68,18.5 L68,19.2 L25,19.2 Z',
+      sideSkirt: 'M25,24.5 L68,24.5 L68,25 L25,25 Z',
+      doorLine: 'M40,9.5 L40,24.5',
+      mirror:  'M35,10 L37,9 L37,11 L35,11 Z',
+      wheels:  [{cx:17,cy:26,ro:6.5,ri:4.5,rh:2},{cx:76,cy:26,ro:6.5,ri:4.5,rh:2}],
       wings: [],
     },
   };
@@ -283,14 +312,27 @@
     }
 
     function wheel(w) {
+      // Tire
       ctx.beginPath();
       ctx.arc(w.cx, w.cy, w.ro, 0, Math.PI * 2);
       ctx.fillStyle = car.wheelColor;
       ctx.fill();
+      // Rim
       ctx.beginPath();
       ctx.arc(w.cx, w.cy, w.ri, 0, Math.PI * 2);
-      ctx.fillStyle = '#2a2a2a';
+      ctx.fillStyle = '#3a3a3a';
       ctx.fill();
+      // Spokes (5-spoke alloy wheel pattern)
+      ctx.strokeStyle = car.hubColor;
+      ctx.lineWidth = 0.9;
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+        ctx.beginPath();
+        ctx.moveTo(w.cx + Math.cos(a) * (w.rh + 0.3), w.cy + Math.sin(a) * (w.rh + 0.3));
+        ctx.lineTo(w.cx + Math.cos(a) * (w.ri - 0.3), w.cy + Math.sin(a) * (w.ri - 0.3));
+        ctx.stroke();
+      }
+      // Hub cap
       ctx.beginPath();
       ctx.arc(w.cx, w.cy, w.rh, 0, Math.PI * 2);
       ctx.fillStyle = car.hubColor;
@@ -308,6 +350,8 @@
     fill(p.buttress1,car.accentColor);
     fill(p.buttress2,car.accentColor);
     fill(p.cPillar, car.accentColor);
+    fill(p.sideSkirt, car.darkColor);
+    fill(p.sideTrim, '#aaaaaa');
     fill(p.diffuser,car.darkColor);
     fill(p.splitter,'#333333');
 
@@ -321,16 +365,24 @@
     fill(p.intake2,      car.darkColor);
     fill(p.intake2Inner, car.glassColor);
 
+    fill(p.grille,      car.accentColor);
+    fill(p.grilleInner, car.darkColor);
+    fill(p.spine,       car.darkColor);
+    fill(p.bonnetVent,  car.darkColor);
+
     fill(p.vent,      car.accentColor);
     fill(p.ventInner, '#221100');
+    fill(p.vent2,     car.accentColor);
+    fill(p.vent2Inner,'#221100');
 
     if (p.wings) p.wings.forEach(w => fillRect(w, car.darkColor));
 
     fill(p.tail1, car.darkColor);
     fill(p.tail2, car.darkColor);
 
-    fill(p.light,     car.lightColor);
-    fill(p.rearLight, car.lightColor);
+    fill(p.light,      car.lightColor);
+    fill(p.rearLight,  car.lightColor);
+    fill(p.rearLight2, car.lightColor);
 
     if (p.headlight) {
       ctx.beginPath();
@@ -343,11 +395,21 @@
       ctx.fill();
     }
 
-    if (carId === 'azzurro') {
+    if (p.extraLights) {
       ctx.fillStyle = car.lightColor;
       ctx.fillRect(6, 19, 5, 1.5);
       ctx.fillStyle = '#0066ff';
       ctx.fillRect(86, 19, 4, 1.5);
+    }
+
+    // Side mirror
+    fill(p.mirror, car.darkColor);
+
+    // Door panel line
+    if (p.doorLine) {
+      ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+      ctx.lineWidth = 0.6;
+      ctx.stroke(new Path2D(p.doorLine));
     }
 
     // Cartoon outline — strokes the body so shapes read clearly at all sizes
@@ -783,7 +845,7 @@ function drawCarCards(W, H) {
     }
 
     const carY = cardY + cardH * 0.35;
-    drawCarCentred(ctx, car.id, cx, carY, carPxW);
+    drawCarCentred(ctx, car.id, cx, carY, carPxW, 'left');
 
     ctx.fillStyle = '#1a1a1a';
     ctx.font = `bold ${H * 0.038}px sans-serif`;
@@ -915,18 +977,30 @@ function drawRaceScreen(dt) {
 }
 
 function drawClouds(W, H) {
-  ctx.fillStyle = 'rgba(255,255,255,0.08)';
-  [[0.15, 0.05, 40, 9], [0.55, 0.08, 55, 7]].forEach(([fx, fy, w, h]) => {
-    ctx.beginPath();
-    ctx.ellipse(W * fx, H * fy, w, h, 0, 0, Math.PI * 2);
-    ctx.fill();
+  // Cartoon clouds — puffed from overlapping white ellipses, slow parallax scroll
+  const scroll = 0;
+  const clouds = [
+    { fx: 0.12, fy: 0.12, puffs: [[0,0,38,18],[28,0,30,14],[-26,0,28,14],[10,-10,24,14]] },
+    { fx: 0.48, fy: 0.07, puffs: [[0,0,50,20],[36,0,34,15],[-34,0,32,15],[14,-12,28,16]] },
+    { fx: 0.78, fy: 0.14, puffs: [[0,0,34,16],[24,0,26,12],[-22,0,24,12],[8,-8,20,12]] },
+  ];
+  clouds.forEach(({ fx, fy, puffs }) => {
+    const cx = (W * fx - scroll + W) % W;
+    const cy = H * fy;
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    puffs.forEach(([dx, dy, rx, ry]) => {
+      ctx.beginPath();
+      ctx.ellipse(cx + dx, cy + dy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
   });
 }
 
 function drawLaneMarkings(W, H, roadY, roadH) {
+  // Lane divider dashes
   const laneH = roadH / 3;
   ctx.setLineDash([30, 20]);
-  ctx.lineDashOffset = -(state.roadOffset % 50); // scrolls dashes left as roadOffset grows
+  ctx.lineDashOffset = state.roadOffset % 50;
   ctx.strokeStyle = 'rgba(255,255,255,0.6)';
   ctx.lineWidth = 3;
   [1, 2].forEach(i => {
@@ -938,6 +1012,19 @@ function drawLaneMarkings(W, H, roadY, roadH) {
   });
   ctx.setLineDash([]);
   ctx.lineDashOffset = 0;
+
+  // Red & white chequered rumble strips — top and bottom road edges, scroll left with road
+  const stripeW = 18;
+  const stripeH = 10;
+  const stripeCount = Math.ceil(W / stripeW) + 2;
+  const offset = Math.floor(state.roadOffset * 1.2) % (stripeW * 2);
+  [roadY, roadY + roadH - stripeH].forEach(sy => {
+    for (let i = 0; i < stripeCount; i++) {
+      const x = i * stripeW - offset;
+      ctx.fillStyle = i % 2 === 0 ? '#ff0000' : '#ffffff';
+      ctx.fillRect(x, sy, stripeW, stripeH);
+    }
+  });
 }
 
 function drawRacingCars(W, H) {
@@ -958,21 +1045,40 @@ function drawRacingCars(W, H) {
   const ai2Y  = roadY + laneH * 1.5;
   const plY   = roadY + laneH * 2.5;
 
-  const ai1W  = W * 0.10;
-  const ai2W  = W * 0.12;
-  const plW   = W * 0.17;
+  // Perspective scaling: top lane smallest, player largest
+  const ai1W  = W * 0.13;
+  const ai2W  = W * 0.17;
+  const plW   = W * 0.23;
+
+  // Shadow: sun at top-right, so shadow falls bottom-left of each car
+  function drawShadow(cx, cy, carW) {
+    const carH   = carW * 34 / 90;
+    const shadowX = cx - carW * 0.08;         // shifted left
+    const shadowY = cy + carH * 0.44;          // at road surface
+    ctx.save();
+    ctx.globalAlpha = 0.30;
+    ctx.fillStyle = '#000000';
+    ctx.beginPath();
+    ctx.ellipse(shadowX, shadowY, carW * 0.42, carW * 0.055, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Draw shadows first so cars render on top
+  drawShadow(ai1X, ai1Y, ai1W);
+  drawShadow(ai2X, ai2Y, ai2W);
+  drawShadow(plX,  plY,  plW);
 
   // Draw back to front: ai1 (top lane), ai2 (middle), player (bottom/foreground)
-  // facing='left' mirrors the paths so cars face right (forward direction)
   drawCarCentred(ctx, aiCars[0].id, ai1X, ai1Y, ai1W, 'left');
   drawCarCentred(ctx, aiCars[1].id, ai2X, ai2Y, ai2W, 'left');
   drawCarCentred(ctx, getPlayerCar().id, plX, plY, plW, 'left');
 
-  // "YOU" label under player car
+  // Player name label under player car
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.font      = `bold ${H * 0.03}px sans-serif`;
   ctx.textAlign = 'center';
-  ctx.fillText('YOU', plX, plY + plW * (34 / 90) / 2 + H * 0.03);
+  ctx.fillText(PLAYER_NAME, plX, plY + plW * (34 / 90) / 2 + H * 0.03);
 }
 
 function drawHud(W, H) {
@@ -1205,13 +1311,13 @@ function drawFinishScreen() {
   ctx.fillText(won ? '\uD83C\uDFC1' : '\uD83C\uDFC1', W / 2, H * 0.22);
 
   // Result text
-  ctx.fillStyle = won ? '#7a0000' : '#1a1a1a';
+  ctx.fillStyle = '#1a1a1a';
   ctx.font      = `900 ${H * 0.1}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.fillText(won ? `${PLAYER_NAME} wins!` : 'SO CLOSE!', W / 2, H * 0.38);
 
   // Player's car
-  drawCarCentred(ctx, getPlayerCar().id, W / 2, H * 0.52, W * 0.22);
+  drawCarCentred(ctx, getPlayerCar().id, W / 2, H * 0.52, W * 0.22, 'left');
 
   // Score
   const score = getScore();
@@ -1366,8 +1472,7 @@ function gameLoop(timestamp) {
     state.activeMs += dt;
 
     // Road scroll: faster base speed; burst on correct answer
-    const surging = performance.now() < state.surgeUntil;
-    state.roadOffset = (state.roadOffset + dt * (surging ? 1.8 : 0.45)) % 60;
+    state.roadOffset = (state.roadOffset + dt * 0.45) % 60;
 
     // ── Post-answer animation phase machine ────────────────
     // Correct:  hold → jiggle → settle → surge → null (free racing)
